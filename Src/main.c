@@ -145,21 +145,44 @@ void musicPlay(struct note musique[TAILLE_MUSIQUE]){
 void initSinusTable(void);
 void initSinusTable(void){
 
-	for(uint32_t i = 0 ; i < BUFFER_SIZE_SINUS ; i++)
-	{
-		sinusTable[i] = AMPLITUDE * sin(2*PI*1*i*(1/AUDIOFREQ_16K));
-	}
+	float coeff;
+
+	    coeff = 2.0 * PI / BUFFER_SIZE_SINUS;
+
+	    for (uint32_t i = 0; i < BUFFER_SIZE_SINUS; i++)
+	    {
+	    	sinusTable[i] = (int16_t)(AMPLITUDE * sinf(coeff * i));
+	    }
 }
 
-
-
-/*
 void notePlayDDS(uint32_t frequence , float duree );
 void notePlayDDS(uint32_t frequence , float duree ){
 
+	uint16_t note;
+	uint32_t k,compte;
+
+
+	for(k=0 ; k < calculNbEchNote(duree) ; k++)
+	{
+		note = sinusTable[compte] ;
+
+		/* Envoi des échantillons de sortie */
+		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Left
+		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Right
+
+		compte = (compte + frequence) % BUFFER_SIZE_SINUS;
+	}
 
 }
-*/
+
+void musicPlayDDS(struct note musique[TAILLE_MUSIQUE]);
+void musicPlayDDS(struct note musique[TAILLE_MUSIQUE]){
+
+	for(uint32_t i = 0 ; i < TAILLE_MUSIQUE ; i++ )
+	{
+		notePlayDDS(musique[i].freqNote , musique[i].dureeNote);
+	}
+}
 
 
 
@@ -182,6 +205,8 @@ int main(void)
 		//TIME_STOP;
 
 		initSinusTable();
+		//notePlayDDS(500 , 0.5 );
+		musicPlayDDS(musique);
 
 }
 
