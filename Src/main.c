@@ -120,7 +120,7 @@ uint32_t calculNbEchNote(float duree){
 
 void notePlayClassic(uint32_t frequence , float duree);
 void notePlayClassic(uint32_t frequence , float duree){
-	uint16_t note;
+	int16_t note;
 	uint32_t k;
 
 	for(k=0 ; k < calculNbEchNote(duree) ; k++)
@@ -130,6 +130,7 @@ void notePlayClassic(uint32_t frequence , float duree){
 		/* Envoi des échantillons de sortie */
 		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Left
 		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Right
+
 	}
 }
 
@@ -152,27 +153,31 @@ void initSinusTable(void){
 	    for (uint32_t i = 0; i < BUFFER_SIZE_SINUS; i++)
 	    {
 	    	sinusTable[i] = (int16_t)(AMPLITUDE * sinf(coeff * i));
+
 	    }
+
 }
 
 void notePlayDDS(uint32_t frequence , float duree );
 void notePlayDDS(uint32_t frequence , float duree ){
 
-	uint16_t note;
-	uint32_t k,compte;
+
+	int16_t note;
+	uint32_t k,pas = 0;
 
 
 	for(k=0 ; k < calculNbEchNote(duree) ; k++)
 	{
-		note = sinusTable[compte] ;
+		note = sinusTable[pas] ;
+		pas = (pas + frequence) % BUFFER_SIZE_SINUS;
 
 		/* Envoi des échantillons de sortie */
 		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Left
 		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Right
 
-		compte = (compte + frequence) % BUFFER_SIZE_SINUS;
-	}
 
+
+	}
 }
 
 void musicPlayDDS(struct note musique[TAILLE_MUSIQUE]);
@@ -181,7 +186,98 @@ void musicPlayDDS(struct note musique[TAILLE_MUSIQUE]){
 	for(uint32_t i = 0 ; i < TAILLE_MUSIQUE ; i++ )
 	{
 		notePlayDDS(musique[i].freqNote , musique[i].dureeNote);
+
 	}
+}
+
+
+
+void notePlayIIR(uint32_t frequence , float duree );
+void notePlayIIR(uint32_t frequence, float duree)
+{
+    float omega = 2*PI*((float)frequence / AUDIOFREQ_16K); //pour choisir la freq d'oscilation
+    float a1 = 2.0 *cosf(omega);
+    float a2 = 1 ;
+
+    float y1 = 100;
+    float y2 = 50; //calculer a la main a partir de x(n) pour demmarer le systeme
+
+    float y;
+    int16_t note;
+
+    for (uint32_t i = 0; i<calculNbEchNote(duree); i++) {
+
+
+    y = a1*y1-a2*y2;
+
+    y2 = y1;
+    y1 = y; //vieillissement
+
+    note = y;
+
+
+    HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);    // Left
+    HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);    // Right
+
+
+    }
+}
+
+void musicPlayIIR(struct note musique[TAILLE_MUSIQUE]);
+void musicPlayIIR(struct note musique[TAILLE_MUSIQUE])
+{
+	for(uint32_t i = 0 ; i < TAILLE_MUSIQUE ; i++ )
+	{
+		notePlayIIR(musique[i].freqNote , musique[i].dureeNote);
+	}
+}
+
+void audioCreate(void)
+{
+	int16_t freq_350,freq_587,freq_1500;
+
+	uint32_t pas=0;
+
+	float omega = 2*PI*((float)1500 / AUDIOFREQ_16K); //pour choisir la freq d'oscilation 1500
+    float a1 = 2.0 *cosf(omega);
+	float a2 = 1 ;
+	float y1 = 400;
+	float y2 = 500;
+	float y=0;
+
+	for(uint32_t i=0 ; i < BUFFER_SIZE_SINUS ; i++)
+	{
+
+		freq_350 = 500 * sin(2*PI*i/(AUDIOFREQ_16K/350));
+
+		freq_587 = sinusTable[pas] ;
+		pas = (pas + 587) % BUFFER_SIZE_SINUS;
+
+		 y = a1*y1-a2*y2;
+		 y2 = y1; //vieillissement
+		 y1 = y;
+		 freq_1500 = y;
+
+
+		audioTable[i]= freq_350 + freq_587 + freq_1500 ;
+
+	}
+}
+
+void audioplay(void)
+{
+	int16_t note;
+
+	for(uint32_t i = 0 ; i < BUFFER_SIZE_SINUS ; i++ )
+	{
+		note = audioTable[i];
+
+
+		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Left
+		HAL_SAI_Transmit(&hsai_BlockA2,(uint8_t *)&note,1,SAI_WAIT);	// Right
+
+	}
+
 }
 
 
@@ -205,8 +301,22 @@ int main(void)
 		//TIME_STOP;
 
 		initSinusTable();
+
 		//notePlayDDS(500 , 0.5 );
-		musicPlayDDS(musique);
+
+		//musicPlayDDS(musique);
+
+		//notePlayIIR( 500,  0.5);
+
+		//musicPlayIIR(musique);
+
+		audioCreate();
+
+		while(1){
+			audioplay();
+		}
+
+
 
 }
 
